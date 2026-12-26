@@ -983,20 +983,20 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         """Initialize options flow."""
         self.options: dict[str, Any] = {}
         self.nodes: Mapping[int, Mapping[str, Any]] | None = None
-        self.saved_node_ids: set[int] = set()
+        self.saved_nodes: dict[int, dict[str, Any]] = {}
 
     def _use_saved_nodes(self) -> None:
         """Start from the saved selection, which setup may change while the form is open."""
         nodes = deepcopy(list(self.config_entry.options.get(CONF_OPTION_FILTER_NODES, [])))
         self.options = {**self.options, CONF_OPTION_FILTER_NODES: nodes}
-        self.saved_node_ids = {el["id"] for el in nodes}
+        self.saved_nodes = {el["id"]: el for el in nodes}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Edit selected nodes and gateway options using available node metadata."""
         errors: dict[str, str] = {}
         if CONF_OPTION_FILTER_NODES not in self.options:
             self._use_saved_nodes()
-        previous_options, previous_node_ids = self.options, self.saved_node_ids
+        previous_options, previous_nodes = self.options, self.saved_nodes
 
         # runtime_data is unset on an entry that never loaded, and None after a failed setup
         runtime_data = getattr(self.config_entry, "runtime_data", None)
@@ -1027,7 +1027,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             }
             removed_node_keys = {
                 el["public_key"]
-                for el in previous_options[CONF_OPTION_FILTER_NODES]
+                for el in previous_nodes.values()
                 if el["id"] not in chosen_nodes and el.get("public_key")
             }
             new_node_id = int(user_input.get(CONF_OPTION_NODE) or 0)
@@ -1052,17 +1052,17 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             self.options = {**previous_options, **{key: user_input[key] for key in sections if key in user_input}}
 
             self._use_saved_nodes()
-            if self.saved_node_ids != previous_node_ids:
+            if self.saved_nodes.keys() != previous_nodes.keys():
                 errors["base"] = "nodes_changed"
             self.options[CONF_OPTION_FILTER_NODES] = [
                 el
                 for el in self.options[CONF_OPTION_FILTER_NODES]
                 if el["id"] in chosen_nodes
-                or (el["id"] not in previous_node_ids and el.get("public_key") not in removed_node_keys)
+                or (el["id"] not in previous_nodes and el.get("public_key") not in removed_node_keys)
             ] + [
                 el
                 for node_id, el in chosen_nodes.items()
-                if node_id not in previous_node_ids and node_id not in self.saved_node_ids
+                if node_id not in previous_nodes and node_id not in self.saved_nodes
             ]
 
             if not errors and not add_another_node:

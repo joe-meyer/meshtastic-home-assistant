@@ -199,8 +199,9 @@ async def test_picked_and_removed_nodes_survive_a_change_of_the_saved_ones(
     assert [node["id"] for node in gateway.options["nodes"]] == [GATEWAY_NUM, moved["id"], PEER_NUM]
 
 
+@pytest.mark.parametrize("removed_in", ["an earlier step", "the last submission"])
 async def test_a_removed_node_stays_removed_when_its_number_changes(
-    hass: HomeAssistant, gateway: MockConfigEntry
+    hass: HomeAssistant, gateway: MockConfigEntry, removed_in: str
 ) -> None:
     options = hass.config_entries.options
     gateway_node = gateway.options["nodes"][0]
@@ -213,6 +214,8 @@ async def test_a_removed_node_stays_removed_when_its_number_changes(
     with patch.object(hass.config_entries, "async_reload", AsyncMock()):
         save(gateway_node, removed)
         flow_id = (await options.async_init(gateway.entry_id))["flow_id"]
+        if removed_in == "an earlier step":
+            await options.async_configure(flow_id, {"nodes": [str(GATEWAY_NUM)], **free, "add_another_node": True})
         save(gateway_node, {**removed, "id": 0x0BADF00D})
 
         result = await options.async_configure(flow_id, {"nodes": [str(GATEWAY_NUM)], **free})
