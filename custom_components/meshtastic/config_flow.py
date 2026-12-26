@@ -1025,16 +1025,23 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 for el in previous_options[CONF_OPTION_FILTER_NODES]
                 if str(el["id"]) in user_input[CONF_OPTION_FILTER_NODES]
             }
-            if user_input.get(CONF_OPTION_NODE):
+            removed_node_keys = {
+                el["public_key"]
+                for el in previous_options[CONF_OPTION_FILTER_NODES]
+                if el["id"] not in chosen_nodes and el.get("public_key")
+            }
+            new_node_id = int(user_input.get(CONF_OPTION_NODE) or 0)
+            if new_node := self.nodes.get(new_node_id):
                 # Add the new node
-                node_id = int(user_input[CONF_OPTION_NODE])
-                name = self.nodes.get(node_id, {}).get("user", {}).get("longName") or str(node_id)
-                chosen_nodes[node_id] = {"id": node_id, "name": name}
+                name = new_node.get("user", {}).get("longName") or str(new_node_id)
+                chosen_nodes[new_node_id] = {"id": new_node_id, "name": name}
 
             add_another_node = user_input.get(CONF_OPTION_ADD_ANOTHER_NODE, False)
             if not add_another_node and not await validate_tcp_proxy_port(self.hass, self.config_entry, user_input):
                 errors["base"] = "option_invalid"
                 errors["tcp_proxy"] = "port_in_use"
+            if new_node_id and not new_node:
+                errors["base"] = "invalid_node"
 
             sections = (
                 CONF_OPTION_NOTIFY_PLATFORM,
@@ -1050,7 +1057,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             self.options[CONF_OPTION_FILTER_NODES] = [
                 el
                 for el in self.options[CONF_OPTION_FILTER_NODES]
-                if el["id"] in chosen_nodes or el["id"] not in previous_node_ids
+                if el["id"] in chosen_nodes
+                or (el["id"] not in previous_node_ids and el.get("public_key") not in removed_node_keys)
             ] + [
                 el
                 for node_id, el in chosen_nodes.items()
